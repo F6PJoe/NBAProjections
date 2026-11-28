@@ -25,6 +25,7 @@ jobs:
       FANTASYPROS_API_KEY: ${{ secrets.FANTASYPROS_API_KEY }}
       BLUECOLLAR_API_KEY: ${{ secrets.BLUECOLLAR_API_KEY }}
       SPORTSGAMEODDS_API_KEY: ${{ secrets.SPORTSGAMEODDS_API_KEY }}
+      GCP_SHEETS_KEY_B64: ${{ secrets.GCP_SHEETS_KEY_B64 }}    # projections Google Sheet (skipped if not set)
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7

@@ -5,6 +5,7 @@ plus the "NBA Update Time" stamp, so the site tables keep working unchanged.
 
   python publish_sheet.py            # writes to the TEST tabs ("... (new)")
   python publish_sheet.py --live     # writes to the tabs the site reads
+  python publish_sheet.py --proj     # Joe's projections sheet (PROJ_SHEET_ID): DK / FD / Yahoo tabs, every run
 
 Google login: a service-account key, from either
   env GCP_SHEETS_KEY_B64  (base64 of the key JSON - what the R script / GitHub use), or
@@ -26,6 +27,8 @@ from config import OUTPUT
 SHEET_ID = "1dWsEg3HLa9KY1YES31P1Mam0vLFK9zrR91rOsDSKsA8"
 TABS = {"DK": "DK NBA DFS", "FD": "FD NBA DFS", "Yahoo": "Yahoo NBA DFS"}
 TIME_TAB = "NBA Update Time"
+PROJ_SHEET_ID = os.environ.get("PROJ_SHEET_ID", "1n-TX4rcUubQ8TKWR5y5v1cs1KHKCc25l5y5idjaBH7M")   # 2026-11-28 (Joe)
+PROJ_COLS = ["Player", "Pos", "Team", "Opp", "Salary", "Proj", "Value", "Min", "Status", "Slate"]
 COLS = ["Player", "Proj", "Salary", "Value", "Pos", "Team", "Opp"]
 ET = ZoneInfo("America/New_York")
 
@@ -70,7 +73,29 @@ def main(live=False, min_proj=5.0):
         print(f"  stamped {TIME_TAB}")
 
 
+def has_key():
+    return bool(os.environ.get("GCP_SHEETS_KEY_B64") or os.environ.get("GCP_SHEETS_KEY_PATH"))
+
+
+def publish_proj():
+    """Our own projections only (no outside sites' numbers, no prop lines) -> PROJ_SHEET_ID."""
+    sh = client().open_by_key(PROJ_SHEET_ID)
+    latest = OUTPUT / "latest"
+    now = dt.datetime.now(ET)
+    for site in ("DK", "FD", "Yahoo"):
+        f = latest / f"{site}.csv"
+        if not f.exists():
+            continue
+        df = pd.read_csv(f)
+        df = df[[c for c in PROJ_COLS if c in df.columns]].sort_values("Proj", ascending=False)
+        write_tab(sh, site, df)
+        print(f"  sheet {site}: {len(df)} rows")
+    write_tab(sh, "Updated", pd.DataFrame({"Updated (ET)": [now.strftime("%Y-%m-%d %I:%M %p")]}))
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--live", action="store_true")
-    main(ap.parse_args().live)
+    ap.add_argument("--proj", action="store_true")
+    a = ap.parse_args()
+    publish_proj() if a.proj else main(a.live)

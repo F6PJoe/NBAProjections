@@ -89,6 +89,14 @@ def main():
     import project
     project.main(now.date())
     prune(now.date())
+    try:                                   # Joe's projections Google Sheet (needs the service-account key)
+        import publish_sheet
+        if publish_sheet.has_key():
+            publish_sheet.publish_proj()
+        else:
+            print("  sheet: skipped (no Google key)")
+    except Exception as e:                 # never let the sheet break a run
+        print(f"  sheet: failed - {e}")
     return 0
 
 
