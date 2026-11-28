@@ -90,6 +90,21 @@ def publish_proj():
         df = df[[c for c in PROJ_COLS if c in df.columns]].sort_values("Proj", ascending=False)
         write_tab(sh, site, df)
         print(f"  sheet {site}: {len(df)} rows")
+    f = latest / "projections_all.csv"
+    if f.exists():                         # full stat lines - whitelisted columns only (no outside sites, no prop lines)
+        a = pd.read_csv(f)
+        a = a[a["proj_min"] > 0].sort_values("fp_DK", ascending=False)
+        st = pd.DataFrame({
+            "Player": a["name"], "Team": a["team"], "Opp": a["opp"], "Status": a["Status"].fillna(""),
+            "Starter": a["starter_tonight"].map({True: "Y", False: "", "True": "Y", "False": ""}).fillna(""),
+            "Tip (ET)": pd.to_datetime(a["tip"], utc=True).dt.tz_convert(ET).dt.strftime("%I:%M %p"),
+            "Min": a["proj_min"].round(1), "PTS": a["pts"].round(1), "REB": a["reb"].round(1),
+            "AST": a["ast"].round(1), "STL": a["stl"].round(1), "BLK": a["blk"].round(1),
+            "TOV": a["tov"].round(1), "3PM": a["fg3m"].round(1),
+            "DD%": (a["p_dd"] * 100).round(0), "TD%": (a["p_td"] * 100).round(0),
+            "DK": a["fp_DK"].round(2), "FD": a["fp_FD"].round(2), "Yahoo": a["fp_Yahoo"].round(2)})
+        write_tab(sh, "Stats", st)
+        print(f"  sheet Stats: {len(st)} rows")
     write_tab(sh, "Updated", pd.DataFrame({"Updated (ET)": [now.strftime("%Y-%m-%d %I:%M %p")]}))
 
 
