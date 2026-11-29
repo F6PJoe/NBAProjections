@@ -105,6 +105,14 @@ def publish_proj():
             "DK": a["fp_DK"].round(2), "FD": a["fp_FD"].round(2), "Yahoo": a["fp_Yahoo"].round(2)})
         write_tab(sh, "Stats", st)
         print(f"  sheet Stats: {len(st)} rows")
+        mo = st.copy()                     # same players, before the props blend (model's own numbers)
+        for col, src in (("PTS", "pts"), ("REB", "reb"), ("AST", "ast"), ("3PM", "fg3m"),
+                         ("DK", "fp_DK"), ("FD", "fp_FD"), ("Yahoo", "fp_Yahoo")):
+            m = f"model_{src}"
+            if m in a:
+                mo[col] = a[m].fillna(a[src]).round(2 if col in ("DK", "FD", "Yahoo") else 1).values
+        write_tab(sh, "Stats (model only)", mo.sort_values("DK", ascending=False))
+        print(f"  sheet Stats (model only): {len(mo)} rows")
     write_tab(sh, "Updated", pd.DataFrame({"Updated (ET)": [now.strftime("%Y-%m-%d %I:%M %p")]}))
 
 
