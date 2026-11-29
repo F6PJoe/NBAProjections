@@ -255,8 +255,24 @@ def replacement_exempt(rows, hist, team_hist, team, day, out_ids, vac, P):
     without that player. 'Next man up' (depth_next_up): next active non-starter after him at
     his ESPN depth-chart position."""
     ex = set()
+    vac = dict(vac)
+    if P.get("vac_when_avail", False) and hist is not None:
+        for j in out_ids:                      # his usual minutes in games he PLAYED (last 10, this team)
+            hj = hist.player_before(j, day)
+            if hj is None:
+                continue
+            ok = (hj["status"] == "played") & (hj["team"] == team) & ~hj["left_hurt"]
+            m = hj["min"][ok][-10:]
+            if len(m) >= 3:
+                vac[j] = max(vac.get(j, 0.0), float(m.mean()))
     big = [j for j, v in vac.items() if v >= P.get("repl_vac_min", 10.0)]
-    if not big:
+    # B) a usual bench player starting tonight leaves his bench spot open (e.g. Bitadze starts -> Vucevic)
+    promo = []
+    if P.get("promo_next_up", False):
+        for p in rows:
+            if p.get("starter_tonight") and p.get("start_rate", 1.0) < 0.3 and p.get("base0", 0.0) >= 10.0:
+                promo.append((_norm(p.get("name") or ""), p["base0"]))
+    if not big and not promo:
         return ex
     by_id = {p["player_id"]: p for p in rows}
     k = int(P.get("sat_recent_k", 0))
@@ -279,9 +295,8 @@ def replacement_exempt(rows, hist, team_hist, team, day, out_ids, vac, P):
         chart = depth_chart(team, pd.Timestamp(DAY0 + np.timedelta64(int(day), "D")))
         if chart:
             names = {_norm(p["name"]): p for p in rows if p.get("name")}
-            for j in big:
-                hj = hist.player_before(j, day)
-                nj = _norm((hj or {}).get("name", ""))
+            trig = [(_norm((hist.player_before(j, day) or {}).get("name", "")), vac[j]) for j in big] + promo
+            for nj, vmin in trig:
                 spots = [(lst.index(nj), slot) for slot, lst in chart.items() if nj in lst]
                 if not spots:
                     continue
@@ -294,7 +309,7 @@ def replacement_exempt(rows, hist, team_hist, team, day, out_ids, vac, P):
                         continue                         # already promoted for another absence: go one deeper
                     ex.add(p["player_id"])
                     p.setdefault("r_pre", p["r"])
-                    p["r"] = max(p["r"], P.get("next_up_share", 0.0) * vac[j])
+                    p["r"] = max(p["r"], P.get("next_up_share", 0.0) * vmin)
                     break
     return ex
 
@@ -339,6 +354,34 @@ def set_depth_ahead(rows, team, day):
             continue
         i, lst = min(spots, key=lambda t: t[0])
         p["depth_ahead"] = sum(1 for x in lst[:i] if x in active)
+
+
+def crowd_dnp_weights(hist, team, day, season, roster, out_ids, game_w, P):
+    """A coach's-decision DNP (or a few garbage minutes) in a game where players who are OUT
+    tonight were playing says less about tonight: the roster was fuller. Those games count less
+    (weight 1 - their minutes / crowd_scale, floor crowd_floor). Edits game_w in place."""
+    usual = {}
+    for j in out_ids:
+        hj = hist.player_before(j, day)
+        if hj is None:
+            continue
+        b = minutes_baseline(hj, team, season, P)[0]
+        if b and b >= 10:
+            usual[j] = b
+    if not usual:
+        return
+    scale, floor, low = P["crowd_scale"], P.get("crowd_floor", 0.2), P.get("crowd_low_min", 5.0)
+    for r in roster:
+        pid = r["player_id"]
+        h = hist.player_before(pid, day)
+        if h is None:
+            continue
+        cur = (h["season"] == season) & (h["team"] == team) & ((h["status"] == "dnp_cd") | ((h["status"] == "played") & (h["min"] < low)))
+        for g in h["game_id"][cur][-P["min_window"]:]:
+            crowd = sum(u for j, u in usual.items() if hist.min_by_game.get((g, j), 0.0) > 0)
+            if crowd > 0:
+                gw = game_w.setdefault(pid, {})
+                gw[g] = gw.get(g, 1.0) * max(floor, 1.0 - crowd / scale)
 
 
 def rotation_cut(rows, team_hist, season, P, repl=()):
@@ -685,10 +728,13 @@ def project_team(hist, team, opp, is_home, day, season, roster, out_ids, pos_mea
     Only players expected to be ACTIVE belong in roster; out_ids are the ones who are not."""
     team_hist = hist.team_before(team, day)
     game_w = filled_in_weights(hist, team, day, season, roster, P)
+    if P.get("crowd_scale", 0) > 0 and out_ids:
+        crowd_dnp_weights(hist, team, day, season, roster, out_ids, game_w, P)
     rows = []
     for r in roster:
         h = hist.player_before(r["player_id"], day)
         base, start_rate, n, role = minutes_baseline(h, team, season, P, game_w.get(r["player_id"]))
+        base0 = base or 0.0
         st = r.get("starter")
         if base is None:
             base = P["no_history_start_min"] if st else P["no_history_min"]
@@ -716,7 +762,7 @@ def project_team(hist, team, opp, is_home, day, season, roster, out_ids, pos_mea
         if r.get("cap_min") is not None and fixed is None:
             fixed = min(base, float(r["cap_min"]))
         rows.append({"player_id": r["player_id"], "name": r.get("name") or (h or {}).get("name"),
-                     "pos": r["pos"], "r": base, "start_rate": start_rate, "games": n,
+                     "pos": r["pos"], "r": base, "base0": base0, "start_rate": start_rate, "games": n,
                      "starter_tonight": bool(st) if st is not None else start_rate >= 0.5,
                      "fixed": fixed, "missed_in_row": missed, "h": h,
                      "note": r.get("status_note", "")})

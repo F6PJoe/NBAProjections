@@ -238,17 +238,17 @@ def fillin():
 def rotcut():
     def v(label, **kw):
         p = copy.deepcopy(PARAMS); p.update(kw); return (p, label)
+    A, B = dict(vac_when_avail=True), dict(promo_next_up=True)
     return [
         v("current"),
-        v("depth keep: <=1 healthy ahead", depth_keep_max=1),
-        v("depth cut: 2+ ahead, usual <=15", depth_cut_min=2, depth_cut_max_r=15.0),
-        v("depth cut: 2+ ahead, usual <=20", depth_cut_min=2, depth_cut_max_r=20.0),
-        v("depth cut: 3+ ahead, usual <=20", depth_cut_min=3, depth_cut_max_r=20.0),
-        v("depth keep <=1 + cut 2+ (<=15)", depth_keep_max=1, depth_cut_min=2, depth_cut_max_r=15.0),
-        v("next man up goes deeper", depth_next_deeper=True),
-        v("bench return 0.6", return_factor_bench=0.6),
-        v("bench return 0.4", return_factor_bench=0.4),
-        v("bench return 0.25", return_factor_bench=0.25),
+        v("A: out player's minutes when he plays (Capela)", **A),
+        v("B: promoted bench starter opens his spot (Vucevic)", **B),
+        v("C: crowded DNPs count less, scale 40", crowd_scale=40.0),
+        v("C: crowded DNPs count less, scale 60", crowd_scale=60.0),
+        v("C: crowded DNPs count less, scale 100", crowd_scale=100.0),
+        v("C60, DNPs only (not <5 min games)", crowd_scale=60.0, crowd_low_min=0.0),
+        v("A+B", **A, **B),
+        v("A+B+C60", **A, **B, crowd_scale=60.0),
     ]
 
 
@@ -280,7 +280,7 @@ if __name__ == "__main__":
             df[f"d{s}_24+"] = df[f"{s}_24+"] - base[f"{s}_24+"]
         pd.set_option("display.width", 250)
         print(df.round(3).to_string())
-        name = ("test_depth_rules.csv" if "--rotcut" in sys.argv else "test_fill_in.csv" if "--fillin" in sys.argv else "test_star_cut_protect.csv" if "--stars2" in sys.argv else "test_star_rates.csv" if "--stars" in sys.argv else "test_ironman.csv" if "--ironman" in sys.argv else "test_fill.csv" if "--fill" in sys.argv else "test_dnp_weight.csv" if "--dnp" in sys.argv else "test_retest_with_rotation.csv" if "--retest" in sys.argv else "test_rotation_size.csv" if "--rotation" in sys.argv else "test_min_fixes.csv" if "--fixes" in sys.argv else "test_min_calibration_combos.csv" if "--combos" in sys.argv else
+        name = ("test_capela_vucevic_dieng.csv" if "--rotcut" in sys.argv else "test_fill_in.csv" if "--fillin" in sys.argv else "test_star_cut_protect.csv" if "--stars2" in sys.argv else "test_star_rates.csv" if "--stars" in sys.argv else "test_ironman.csv" if "--ironman" in sys.argv else "test_fill.csv" if "--fill" in sys.argv else "test_dnp_weight.csv" if "--dnp" in sys.argv else "test_retest_with_rotation.csv" if "--retest" in sys.argv else "test_rotation_size.csv" if "--rotation" in sys.argv else "test_min_fixes.csv" if "--fixes" in sys.argv else "test_min_calibration_combos.csv" if "--combos" in sys.argv else
                 "test_older_seasons.csv" if "--older" in sys.argv else
                 "test_role_drop.csv" if "--drops" in sys.argv else "test_min_calibration_results.csv")
         df.round(4).to_csv(Path(__file__).with_name(name))
