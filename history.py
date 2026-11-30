@@ -309,13 +309,31 @@ def _regular_dnp_is_out(out):
     # average of his last 10 PLAYED games (rows for games he missed don't shrink the window)
     played_only = os.environ.get("REG_PLAYED_ONLY")
     played_only = PARAMS.get("reg_dnp_played_only", False) if played_only is None else played_only == "1"
-    if played_only or int(os.environ.get("OFFICIAL_OUT") or PARAMS.get("official_out", 0)) >= 2:
+    season_only = os.environ.get("REG_DNP_SEASON")
+    season_only = PARAMS.get("reg_dnp_season_only", False) if season_only is None else season_only == "1"
+    if season_only:                      # only this season's played games (last April's role doesn't count)
+        prior = m.groupby([out["player_id"], out["season"]]).transform(
+            lambda s: s.dropna().rolling(10, min_periods=3).mean().reindex(s.index).ffill())
+    elif played_only or int(os.environ.get("OFFICIAL_OUT") or PARAMS.get("official_out", 0)) >= 2:
         prior = m.groupby(out["player_id"]).transform(
             lambda s: s.dropna().rolling(10, min_periods=3).mean().reindex(s.index).ffill())
     else:
         prior = m.groupby(out["player_id"]).transform(lambda s: s.shift().rolling(10, min_periods=3).mean())
         prior = prior.groupby(out["player_id"]).ffill()
     flip = (out["status"] == "dnp_cd") & (prior >= thr)
+    use_rep = os.environ.get("REG_DNP_USE_REPORT")
+    use_rep = PARAMS.get("reg_dnp_use_report", False) if use_rep is None else use_rep == "1"
+    if use_rep:
+        # games the official injury report covers: trust the report instead of guessing. A regular's
+        # "Coach's Decision" there with no Out listing was a healthy scratch (Malachi Smith, Gradey Dick).
+        rep = official_report(sorted(out["season"].unique()))
+        covered = out["game_id"].isin(set(rep["game_id"]))
+        if os.environ.get("REG_DNP_REPORT_IF_DROPPED") == "1" or PARAMS.get("reg_dnp_report_if_dropped", False):
+            # only trust the report over the guess when his last 3 played games were already well down
+            recent = m.groupby(out["player_id"]).transform(
+                lambda s: s.dropna().rolling(3, min_periods=2).mean().reindex(s.index).ffill())
+            covered &= recent < thr * 0.6
+        flip &= ~covered
     out.loc[flip, "status"] = "out"
     return out
 
