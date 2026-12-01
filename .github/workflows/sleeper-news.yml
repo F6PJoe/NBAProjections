@@ -1,0 +1,25 @@
+# Sleeper NBA player news -> Google Sheet (last 24 hours, rewritten each run). Research only.
+name: Sleeper news sheet
+
+on:
+  schedule:
+    - cron: "17 * * * *"        # hourly; GitHub's scheduler can lag - point cron-job.org at workflow_dispatch if that matters
+  workflow_dispatch:
+
+concurrency:
+  group: sleeper-news
+  cancel-in-progress: true
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GCP_SHEETS_KEY_B64: ${{ secrets.GCP_SHEETS_KEY_B64 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q gspread==6.2.1
+      - run: python sleeper_news.py
