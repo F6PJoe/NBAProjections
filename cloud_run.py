@@ -89,6 +89,12 @@ def main():
     import project
     project.main(now.date())
     prune(now.date())
+    try:                                   # Joe's news sheet -> saved for testing (not a model input yet)
+        import newsfeed, publish_sheet
+        if publish_sheet.has_key():
+            print(f"  newsfeed: {newsfeed.pull()} new items saved")
+    except Exception as e:
+        print(f"  newsfeed: failed - {e}")
     try:                                   # Joe's projections Google Sheet (needs the service-account key)
         import publish_sheet
         if publish_sheet.has_key():
