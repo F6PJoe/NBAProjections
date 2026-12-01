@@ -80,11 +80,12 @@ def prune(date):
 def save_news():
     """Joe's player-news sheet (rolling 24h) -> saved for testing; not a model input yet."""
     try:
-        import time
         import newsfeed, publish_sheet
         stamp = newsfeed.FOLDER / ".last_pull"
-        if stamp.exists() and time.time() - stamp.stat().st_mtime < 50 * 60:
-            return
+        if stamp.exists():                 # file times reset on each cloud checkout: read the saved time
+            last = dt.datetime.fromisoformat(stamp.read_text().strip())
+            if (dt.datetime.now(ET) - last).total_seconds() < 50 * 60:
+                return
         if not publish_sheet.has_key():
             return
         n = newsfeed.pull()
