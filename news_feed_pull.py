@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Sleeper NBA player news (last 24h) -> Google Sheet, for Joe's own research. Not a model input.
 
-  python sleeper_news.py            # rewrite the news sheet
-  python sleeper_news.py --dry-run  # save output/sleeper_news_preview.csv instead
+  python news_feed_pull.py            # rewrite the news sheet
+  python news_feed_pull.py --dry-run  # save output/news_feed_pull_preview.csv instead
 
 One row per news item: Posted (ET) | Player | Team | Headline & text | Status / tag.
 Each run clears and rewrites the sheet, so it only ever holds the last 24 hours.
@@ -106,7 +106,7 @@ def write_sheet(rows):
 if __name__ == "__main__":
     rows = collect()
     if "--dry-run" in sys.argv:
-        out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "sleeper_news_preview.csv")
+        out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output", "news_feed_pull_preview.csv")
         os.makedirs(os.path.dirname(out), exist_ok=True)
         with open(out, "w", newline="") as f:
             csv.writer(f).writerows([HEADER] + rows)
