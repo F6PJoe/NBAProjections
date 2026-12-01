@@ -170,19 +170,21 @@ def one_run(now, news=True):
 
 def run_timer(date, tips):
     """Stay alive through the near-tip window, starting runs on schedule."""
+    done = set()                           # slots already run (a run can end inside its own slot's grace)
     while True:
         now = dt.datetime.now(ET)
         ahead = [t for t in tips if t > now]
         if not ahead or (ahead[0] - now).total_seconds() / 60 > TIMER_WINDOW_MIN:
             print(f"{now:%I:%M %p}: timer done ({'no more tips' if not ahead else f'next tip {ahead[0]:%I:%M %p} is over an hour away'})")
             return
-        upcoming = [t for t in timer_runs(tips, now) if t > now - dt.timedelta(seconds=30)]
+        upcoming = [t for t in timer_runs(tips, now) if t > now - dt.timedelta(seconds=30) and t not in done]
         since = minutes_since_last_run(date, now)
         stale = since is None or since >= 15
         if stale and (not upcoming or upcoming[0] > now + dt.timedelta(minutes=8)):
             start = now                    # nothing recent and the next slot isn't close: go now
         elif upcoming and upcoming[0] < ahead[0]:
             start = upcoming[0]
+            done.add(start)
         else:
             start = ahead[0]               # no slot left before this tip: wait for it, then re-plan
         wait = (start - dt.datetime.now(ET)).total_seconds()
