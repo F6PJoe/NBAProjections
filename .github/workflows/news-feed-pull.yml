@@ -2,9 +2,7 @@
 name: News feed pull
 
 on:
-  schedule:
-    - cron: "17 * * * *"        # hourly; GitHub's scheduler can lag - point cron-job.org at workflow_dispatch if that matters
-  workflow_dispatch:
+  workflow_dispatch:            # triggered by cron-job.org (GitHub's own scheduler is off)
 
 concurrency:
   group: news-feed-pull
