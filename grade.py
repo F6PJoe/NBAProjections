@@ -241,6 +241,46 @@ def print_props_test(r):
         print(f"    DK with {int(w * 100):3d}% toward props: all {e.abs().mean():.2f} | 24+ min {e[big].abs().mean():.2f}")
 
 
+def news_check(date, r, min_miss=8.0, show=12):
+    """Big minutes misses (injuries known) and the news-feed items about each player posted in the
+    24 hours before his tip (newsfeed.py; TEST ONLY). Prints, and logs to output/news_check_log.csv."""
+    import unicodedata
+    import live
+    import newsfeed
+    news = newsfeed.load()
+    if news.empty:
+        return
+    norm = lambda x: unicodedata.normalize("NFKD", str(x)).encode("ascii", "ignore").decode().lower().strip()
+    news["key"] = news["player"].map(norm)
+    tips = {}
+    for g in live.saved_games(date).itertuples():
+        t = pd.Timestamp(g.tip).tz_convert("America/New_York").tz_localize(None)
+        tips[g.home] = tips[g.away] = t
+    x = r[r["a_status"].isin(["played", "dnp_cd"])].copy()
+    x["miss"] = x["a_min"] - x["proj_min"]
+    x = x[x["miss"].abs() >= min_miss].sort_values("miss", key=abs, ascending=False)
+    rows = []
+    for p in x.itertuples():
+        tip = tips.get(p.team)
+        if tip is None:
+            continue
+        items = news[(news["key"] == norm(p.name)) & (news["posted_et"] < tip) & (news["posted_et"] >= tip - pd.Timedelta(hours=24))]
+        last = items.sort_values("posted_et").tail(2)
+        rows.append({"date": f"{date}", "player": p.name, "team": p.team, "proj_min": round(p.proj_min, 1),
+                     "a_min": round(p.a_min, 1), "items_before_tip": len(items),
+                     "latest": " || ".join(f"[{t:%I:%M %p}] {h}" for t, h in zip(last["posted_et"], last["headline"]))})
+    if not rows:
+        return
+    df = pd.DataFrame(rows)
+    print(f"\n  news check: {len(df)} players missed by {min_miss:.0f}+ min; {int((df.items_before_tip > 0).sum())} had news-feed items in the 24 h before tip")
+    for q in df.head(show).itertuples():
+        print(f"    {q.player:24s} {q.team} proj {q.proj_min:4.1f} played {q.a_min:4.1f} | {q.items_before_tip} items  {q.latest[:150]}")
+    f = OUTPUT / "news_check_log.csv"
+    old = pd.read_csv(f) if f.exists() else pd.DataFrame()
+    old = old[old["date"] != f"{date}"] if len(old) else old
+    pd.concat([old, df]).to_csv(f, index=False)
+
+
 def main(dates=None):
     sdv.refresh([CURRENT_SEASON])
     pg = load_player_games([CURRENT_SEASON])
@@ -265,6 +305,10 @@ def main(dates=None):
             if out:
                 print_regrade(d, *out)
                 log_props_test(d, out[0])
+                try:
+                    news_check(d, out[0])
+                except Exception as e:     # TEST ONLY: never break the grade
+                    print(f"  news check: failed - {e}")
         else:
             print(f"{d}: no box scores yet")
     if rows:
