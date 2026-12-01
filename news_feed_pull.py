@@ -76,11 +76,9 @@ def collect():
         title = (m.get("title") or "").strip()
         desc = (m.get("description") or "").strip()
         analysis = (m.get("analysis") or "").strip()
-        source = (n.get("source") or "").replace("_", " ").title()
         body = title
         if desc: body += "\n" + desc
         if analysis: body += "\n» " + analysis
-        if source: body += f"\n({source})"
         posted = datetime.fromtimestamp(n["published"] / 1000, TZ).strftime("%Y-%m-%d %I:%M %p")
         rows.append([posted, p.get("full_name", ""), p.get("team", ""), body,
                      tags_for(f"{title} {desc}", p.get("injury_status"))])
