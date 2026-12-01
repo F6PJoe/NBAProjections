@@ -77,11 +77,30 @@ def prune(date):
             f.unlink()
 
 
+def save_news():
+    """Joe's player-news sheet (rolling 24h) -> saved for testing; not a model input yet."""
+    try:
+        import time
+        import newsfeed, publish_sheet
+        stamp = newsfeed.FOLDER / ".last_pull"
+        if stamp.exists() and time.time() - stamp.stat().st_mtime < 50 * 60:
+            return
+        if not publish_sheet.has_key():
+            return
+        n = newsfeed.pull()
+        newsfeed.FOLDER.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(dt.datetime.now(ET).isoformat())
+        print(f"  newsfeed: {n} new items saved")
+    except Exception as e:                 # never let it break a run
+        print(f"  newsfeed: failed - {e}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
     now = dt.datetime.now(ET)
+    save_news()                            # every day (game day or not), at most hourly
     ok, why = due(now)
     print(f"{now:%Y-%m-%d %I:%M %p} ET: {'RUN' if ok or a.force else 'skip'} - {why}")
     if not (ok or a.force):
@@ -89,12 +108,6 @@ def main():
     import project
     project.main(now.date())
     prune(now.date())
-    try:                                   # Joe's news sheet -> saved for testing (not a model input yet)
-        import newsfeed, publish_sheet
-        if publish_sheet.has_key():
-            print(f"  newsfeed: {newsfeed.pull()} new items saved")
-    except Exception as e:
-        print(f"  newsfeed: failed - {e}")
     try:                                   # Joe's projections Google Sheet (needs the service-account key)
         import publish_sheet
         if publish_sheet.has_key():
