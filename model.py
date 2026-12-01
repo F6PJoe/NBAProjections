@@ -295,13 +295,17 @@ def replacement_exempt(rows, hist, team_hist, team, day, out_ids, vac, P):
         chart = depth_chart(team, pd.Timestamp(DAY0 + np.timedelta64(int(day), "D")))
         if chart:
             names = {_norm(p["name"]): p for p in rows if p.get("name")}
-            trig = [(_norm((hist.player_before(j, day) or {}).get("name", "")), vac[j]) for j in big] + promo
-            for nj, vmin in trig:
+            trig = [(_norm((hist.player_before(j, day) or {}).get("name", "")), vac[j], j) for j in big] +                    [(n, v, None) for n, v in promo]
+            pick = P.get("next_up_pick", "chart")
+            for nj, vmin, j in trig:
                 spots = [(lst.index(nj), slot) for slot, lst in chart.items() if nj in lst]
                 if not spots:
                     continue
                 rank, slot = min(spots)
-                for n in chart[slot][rank + 1:]:
+                order = chart[slot][rank + 1:]
+                if pick != "chart" and j is not None and team_hist is not None:
+                    order = _pick_by_history(order, names, j, hist, team_hist, team, day, pick) or order
+                for n in order:
                     p = names.get(n)
                     if p is None or p.get("starter_tonight"):
                         continue
@@ -309,9 +313,36 @@ def replacement_exempt(rows, hist, team_hist, team, day, out_ids, vac, P):
                         continue                         # already promoted for another absence: go one deeper
                     ex.add(p["player_id"])
                     p.setdefault("r_pre", p["r"])
-                    p["r"] = max(p["r"], P.get("next_up_share", 0.0) * vmin)
+                    p["r"] = max(p["r"], P.get("next_up_share", 0.0) * vmin,
+                                 P.get("next_up_hist_w", 0.0) * p.get("hist_min", 0.0))
                     break
     return ex
+
+
+def _pick_by_history(order, names, j, hist, team_hist, team, day, pick):
+    """Re-order next-man-up candidates (the next 3 healthy non-starters behind the out player on
+    ESPN's chart) by who actually played when he was out: his recent missed games ('sat'), or, if he
+    hasn't missed any, the team's last game too ('sat_recent', e.g. the game he got hurt in).
+    Returns None to keep ESPN's order."""
+    cands = [n for n in order if n in names and not names[n].get("starter_tonight")][:3]
+    if len(cands) < 2:
+        return None
+    hj = hist.player_before(j, day)
+    if hj is None:
+        return None
+    first_day = hj["day"][hj["team"] == team].min() if (hj["team"] == team).any() else None
+    gids, days = team_hist["game_id"][-15:][::-1], team_hist["day"][-15:][::-1]
+    sat = [g for g, dd in zip(gids, days)
+           if first_day is not None and dd > first_day and hist.min_by_game.get((g, j), 0.0) <= 0][:5]
+    games = sat if sat else (list(gids[:1]) if pick == "sat_recent" and len(gids) else [])
+    if not games:
+        return None
+    score = {n: float(np.mean([hist.min_by_game.get((g, names[n]["player_id"]), 0.0) for g in games])) for n in cands}
+    if max(score.values()) <= 0:
+        return None
+    best = max(cands, key=lambda n: score[n])
+    names[best]["hist_min"] = score[best]             # what he actually played in those games
+    return sorted(cands, key=lambda n: -score[n]) + [n for n in order if n not in cands]
 
 
 def _recent_role(p, rows, P):

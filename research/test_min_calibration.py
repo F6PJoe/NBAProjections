@@ -238,17 +238,14 @@ def fillin():
 def rotcut():
     def v(label, **kw):
         p = copy.deepcopy(PARAMS); p.update(kw); return (p, label)
-    A, B = dict(vac_when_avail=True), dict(promo_next_up=True)
     return [
-        v("current"),
-        v("A: out player's minutes when he plays (Capela)", **A),
-        v("B: promoted bench starter opens his spot (Vucevic)", **B),
-        v("C: crowded DNPs count less, scale 40", crowd_scale=40.0),
-        v("C: crowded DNPs count less, scale 60", crowd_scale=60.0),
-        v("C: crowded DNPs count less, scale 100", crowd_scale=100.0),
-        v("C60, DNPs only (not <5 min games)", crowd_scale=60.0, crowd_low_min=0.0),
-        v("A+B", **A, **B),
-        v("A+B+C60", **A, **B, crowd_scale=60.0),
+        v("current (ESPN order)"),
+        v("pick by who played when he sat", next_up_pick="sat"),
+        v("... + last game if he never sat", next_up_pick="sat_recent"),
+        v("sat, floor 50% of those minutes", next_up_pick="sat", next_up_hist_w=0.5),
+        v("sat, floor 75% of those minutes", next_up_pick="sat", next_up_hist_w=0.75),
+        v("sat_recent, floor 50%", next_up_pick="sat_recent", next_up_hist_w=0.5),
+        v("sat_recent, floor 75%", next_up_pick="sat_recent", next_up_hist_w=0.75),
     ]
 
 
@@ -274,13 +271,13 @@ if __name__ == "__main__":
         with ProcessPoolExecutor(max_workers=8, initializer=_init) as ex:
             rows = list(ex.map(score, todo))
         df = pd.DataFrame(rows).set_index("label")
-        base = df.loc["current"]
+        base = df.iloc[0]
         for s in SEASONS:
             df[f"d{s}"] = df[f"{s}"] - base[f"{s}"]
             df[f"d{s}_24+"] = df[f"{s}_24+"] - base[f"{s}_24+"]
         pd.set_option("display.width", 250)
         print(df.round(3).to_string())
-        name = ("test_capela_vucevic_dieng.csv" if "--rotcut" in sys.argv else "test_fill_in.csv" if "--fillin" in sys.argv else "test_star_cut_protect.csv" if "--stars2" in sys.argv else "test_star_rates.csv" if "--stars" in sys.argv else "test_ironman.csv" if "--ironman" in sys.argv else "test_fill.csv" if "--fill" in sys.argv else "test_dnp_weight.csv" if "--dnp" in sys.argv else "test_retest_with_rotation.csv" if "--retest" in sys.argv else "test_rotation_size.csv" if "--rotation" in sys.argv else "test_min_fixes.csv" if "--fixes" in sys.argv else "test_min_calibration_combos.csv" if "--combos" in sys.argv else
+        name = ("test_next_up_history.csv" if "--rotcut" in sys.argv else "test_fill_in.csv" if "--fillin" in sys.argv else "test_star_cut_protect.csv" if "--stars2" in sys.argv else "test_star_rates.csv" if "--stars" in sys.argv else "test_ironman.csv" if "--ironman" in sys.argv else "test_fill.csv" if "--fill" in sys.argv else "test_dnp_weight.csv" if "--dnp" in sys.argv else "test_retest_with_rotation.csv" if "--retest" in sys.argv else "test_rotation_size.csv" if "--rotation" in sys.argv else "test_min_fixes.csv" if "--fixes" in sys.argv else "test_min_calibration_combos.csv" if "--combos" in sys.argv else
                 "test_older_seasons.csv" if "--older" in sys.argv else
                 "test_role_drop.csv" if "--drops" in sys.argv else "test_min_calibration_results.csv")
         df.round(4).to_csv(Path(__file__).with_name(name))
