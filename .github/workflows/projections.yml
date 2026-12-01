@@ -1,5 +1,6 @@
-# Projections every 15 minutes on game days. cloud_run.py decides whether a run is due
-# (hourly early in the day, every 15 min in the last 4 hours, stops once every game has tipped).
+# Triggered every 15 minutes by cron-job.org. cloud_run.py decides: hourly until 3 h before the next tip,
+# every ~30 min from 3 h to 1 h, then a near-tip timer that stays running and starts its own runs at
+# T-45/-30/-20/-15/-10/-6/-3 for every tip (saving results after each). Stops once every game has tipped.
 # Results go to the PRIVATE data repo (they include outside sites' numbers we can't republish).
 name: NBA projections
 
@@ -18,7 +19,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 330          # the near-tip timer can stay through a whole evening of tips (GitHub max 360)
     env:
       NBA_DATA_DIR: ${{ github.workspace }}/store
       BC_TTL_MIN: "60"          # BlueCollar key: 200 requests/day shared with the NBADFS job
