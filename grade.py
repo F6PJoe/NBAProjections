@@ -99,7 +99,7 @@ def fill_benchmarks(m, date):
                 ids = [mt.match(n, t) for n, t in zip(df["name"], df["team"])]
                 vals = {i: v for i, v in zip(ids, df["ppg_proj"]) if i is not None}
                 m[col] = m["player_id"].map(vals)
-    if "bench_FP_DK" not in m.columns or not (m["bench_FP_DK"] > 0).any():
+    if benchmark.USE_FP and ("bench_FP_DK" not in m.columns or not (m["bench_FP_DK"] > 0).any()):
         fp = benchmark.fantasypros(date, CURRENT_SEASON)
         if not fp.empty:
             fp = fp.drop_duplicates("player_id").set_index("player_id")
@@ -154,7 +154,7 @@ def regrade(date, use_starters=True):
         r[f"bench_BC_{site}"] = r["player_id"].map(by_name(bc, "proj")) if not bc.empty else np.nan
         if stamp:
             notes["BC"] = f"BlueCollar snapshot saved {stamp[:2]}:{stamp[2:]} ET"
-    fp = benchmark.fantasypros(date, CURRENT_SEASON)
+    fp = benchmark.fantasypros(date, CURRENT_SEASON) if benchmark.USE_FP else pd.DataFrame()
     if not fp.empty:
         fp = fp.drop_duplicates("player_id").set_index("player_id")
         r["bench_FP_DK"], r["bench_FP_FD"] = r["player_id"].map(fp["fp_DK"]), r["player_id"].map(fp["fp_FD"])

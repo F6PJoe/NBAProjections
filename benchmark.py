@@ -93,6 +93,7 @@ def dff(date, site="DK", refresh=False):
 # ------------------------------------------------------------ FantasyPros ----
 
 FP_URL = "https://api.fantasypros.com/public/v2/json/nba/{season}/projections"
+USE_FP = False   # 2026-12-05 (Joe): dropped from the comparisons - we beat FantasyPros nearly every night
 
 
 def fantasypros(date, season, refresh=False):
@@ -264,7 +265,7 @@ def attach(allp, matcher, date, season=None, tips=None):
 
     allp["bench_FP_DK"] = float("nan")
     allp["bench_FP_FD"] = float("nan")
-    if season and secret("FANTASYPROS_API_KEY"):
+    if USE_FP and season and secret("FANTASYPROS_API_KEY"):
         try:
             fp = fantasypros(date, season, refresh=True)
             if not fp.empty:
