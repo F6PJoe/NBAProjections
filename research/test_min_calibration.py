@@ -28,6 +28,12 @@ def score(args):
         m = r["season"] == s
         out[f"{s}"] = e[m].abs().mean()
         out[f"{s}_24+"] = e[m & (r["a_min"] >= 24)].abs().mean()
+    rank = r.groupby("game_date")["fp_DK"].rank(ascending=False)
+    top = rank <= 20                                  # each night's top 20 projections (the DFS core)
+    for s in SEASONS:
+        m = (r["season"] == s) & top
+        out[f"{s}_top20"] = e[m].abs().mean()
+        out[f"{s}_top20_bias"] = e[m].mean()
     st = r["starter_tonight"] == True
     lo = (r["proj_min"] > 10) & (r["proj_min"] <= 20)
     hi = r["proj_min"] > 33
@@ -239,13 +245,14 @@ def rotcut():
     def v(label, **kw):
         p = copy.deepcopy(PARAMS); p.update(kw); return (p, label)
     return [
-        v("current (ESPN order)"),
-        v("pick by who played when he sat", next_up_pick="sat"),
-        v("... + last game if he never sat", next_up_pick="sat_recent"),
-        v("sat, floor 50% of those minutes", next_up_pick="sat", next_up_hist_w=0.5),
-        v("sat, floor 75% of those minutes", next_up_pick="sat", next_up_hist_w=0.75),
-        v("sat_recent, floor 50%", next_up_pick="sat_recent", next_up_hist_w=0.5),
-        v("sat_recent, floor 75%", next_up_pick="sat_recent", next_up_hist_w=0.75),
+        v("current"),
+        v("rate prior 0.15 (stars' own rates count more)", rate_prior_scale=0.15),
+        v("rate prior 0.10", rate_prior_scale=0.10),
+        v("cut protect 1.5", cut_protect=1.5),
+        v("cut protect 2.0", cut_protect=2.0),
+        v("usage concentration 0.25", usage_concentration=0.25),
+        v("usage concentration 0.5", usage_concentration=0.5),
+        v("rate prior 0.15 + cut protect 1.5", rate_prior_scale=0.15, cut_protect=1.5),
     ]
 
 
@@ -275,9 +282,10 @@ if __name__ == "__main__":
         for s in SEASONS:
             df[f"d{s}"] = df[f"{s}"] - base[f"{s}"]
             df[f"d{s}_24+"] = df[f"{s}_24+"] - base[f"{s}_24+"]
+            df[f"d{s}_top20"] = df[f"{s}_top20"] - base[f"{s}_top20"]
         pd.set_option("display.width", 250)
         print(df.round(3).to_string())
-        name = ("test_next_up_history.csv" if "--rotcut" in sys.argv else "test_fill_in.csv" if "--fillin" in sys.argv else "test_star_cut_protect.csv" if "--stars2" in sys.argv else "test_star_rates.csv" if "--stars" in sys.argv else "test_ironman.csv" if "--ironman" in sys.argv else "test_fill.csv" if "--fill" in sys.argv else "test_dnp_weight.csv" if "--dnp" in sys.argv else "test_retest_with_rotation.csv" if "--retest" in sys.argv else "test_rotation_size.csv" if "--rotation" in sys.argv else "test_min_fixes.csv" if "--fixes" in sys.argv else "test_min_calibration_combos.csv" if "--combos" in sys.argv else
+        name = ("test_star_projections.csv" if "--rotcut" in sys.argv else "test_fill_in.csv" if "--fillin" in sys.argv else "test_star_cut_protect.csv" if "--stars2" in sys.argv else "test_star_rates.csv" if "--stars" in sys.argv else "test_ironman.csv" if "--ironman" in sys.argv else "test_fill.csv" if "--fill" in sys.argv else "test_dnp_weight.csv" if "--dnp" in sys.argv else "test_retest_with_rotation.csv" if "--retest" in sys.argv else "test_rotation_size.csv" if "--rotation" in sys.argv else "test_min_fixes.csv" if "--fixes" in sys.argv else "test_min_calibration_combos.csv" if "--combos" in sys.argv else
                 "test_older_seasons.csv" if "--older" in sys.argv else
                 "test_role_drop.csv" if "--drops" in sys.argv else "test_min_calibration_results.csv")
         df.round(4).to_csv(Path(__file__).with_name(name))
