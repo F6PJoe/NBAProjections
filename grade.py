@@ -241,6 +241,48 @@ def print_props_test(r):
         print(f"    DK with {int(w * 100):3d}% toward props: all {e.abs().mean():.2f} | 24+ min {e[big].abs().mean():.2f}")
 
 
+def _fmt(v):
+    return f"{v:5.1f}" if pd.notna(v) and v > 0 else "    -"
+
+
+def _closest(ours, bc, dff, actual):
+    opts = {"us": ours, "BC": bc, "DFF": dff}
+    opts = {k: abs(v - actual) for k, v in opts.items() if pd.notna(v) and (k == "us" or v > 0)}
+    best = min(opts.values())
+    return "/".join(k for k, v in opts.items() if abs(v - best) < 0.05)
+
+
+def top_players(date, n_top=12, n_stars=20):
+    """As published (each player's last projection before his tip): how close everyone was on our
+    biggest projections and on the night's top scorers - the players DFS lineups are built around."""
+    f = OUTPUT / f"{date:%Y-%m-%d}" / "graded.csv"
+    if not f.exists():
+        return
+    g = pd.read_csv(f)
+    g = g[g["a_status"].isin(["played", "dnp_cd"])].copy()
+    for c in ("bench_BC_DK", "bench_DFF_DK"):
+        if c not in g:
+            g[c] = float("nan")
+    err = lambda col, d: (d[col] - d["a_DK"]).abs()
+
+    def summary(label, d):
+        line = f"    {label}: ours {err('fp_DK', d).mean():.2f}"
+        for lab, col in (("BC", "bench_BC_DK"), ("DFF", "bench_DFF_DK")):
+            b = d[d[col] > 0]
+            if len(b):
+                line += f" | vs {lab} on same {len(b)}: ours {err('fp_DK', b).mean():.2f} {lab} {err(col, b).mean():.2f}"
+        print(line)
+
+    print("\n  TOP PLAYERS (as published, DK)")
+    summary(f"our top {n_stars} projections", g.sort_values("fp_DK", ascending=False).head(n_stars))
+    top = g.sort_values("a_DK", ascending=False).head(n_top)
+    summary(f"night's top {n_top} scorers  ", top)
+    print(f"    {'player':22s} {'team':4s} | {'DK ours':>7s} {'BC':>5s} {'DFF':>5s} {'actual':>6s} | closest")
+    for q in top.itertuples():
+        print(f"    {q.name[:22]:22s} {q.team:4s} | {q.fp_DK:7.1f} {_fmt(q.bench_BC_DK)} {_fmt(q.bench_DFF_DK)} {q.a_DK:6.1f} | "
+              f"{_closest(q.fp_DK, q.bench_BC_DK, q.bench_DFF_DK, q.a_DK)}")
+
+
 def news_check(date, r, min_miss=8.0, show=12):
     """Big minutes misses (injuries known) and the news-feed items about each player posted in the
     24 hours before his tip (newsfeed.py; TEST ONLY). Prints, and logs to output/news_check_log.csv."""
@@ -267,14 +309,20 @@ def news_check(date, r, min_miss=8.0, show=12):
         items = news[(news["key"] == norm(p.name)) & (news["posted_et"] < tip) & (news["posted_et"] >= tip - pd.Timedelta(hours=24))]
         last = items.sort_values("posted_et").tail(2)
         rows.append({"date": f"{date}", "player": p.name, "team": p.team, "proj_min": round(p.proj_min, 1),
-                     "a_min": round(p.a_min, 1), "items_before_tip": len(items),
+                     "a_min": round(p.a_min, 1), "ours_dk": round(p.fp_DK, 1),
+                     "bc_dk": round(getattr(p, "bench_BC_DK", float("nan")), 1),
+                     "dff_dk": round(getattr(p, "bench_DFF_DK", float("nan")), 1),
+                     "actual_dk": round(p.a_fp_DK, 1), "items_before_tip": len(items),
                      "latest": " || ".join(f"[{t:%I:%M %p}] {h}" for t, h in zip(last["posted_et"], last["headline"]))})
     if not rows:
         return
     df = pd.DataFrame(rows)
-    print(f"\n  news check: {len(df)} players missed by {min_miss:.0f}+ min; {int((df.items_before_tip > 0).sum())} had news-feed items in the 24 h before tip")
+    print(f"\n  BIG MISSES + news check (injuries known): {len(df)} players missed by {min_miss:.0f}+ min; "
+          f"{int((df.items_before_tip > 0).sum())} had news-feed items in the 24 h before tip")
+    print(f"    {'player':22s} {'team':4s} {'min proj/act':>12s} | {'DK ours':>7s} {'BC':>5s} {'DFF':>5s} {'actual':>6s} | {'closest':9s} | news")
     for q in df.head(show).itertuples():
-        print(f"    {q.player:24s} {q.team} proj {q.proj_min:4.1f} played {q.a_min:4.1f} | {q.items_before_tip} items  {q.latest[:150]}")
+        print(f"    {q.player[:22]:22s} {q.team:4s} {q.proj_min:5.1f}/{q.a_min:<5.1f}  | {q.ours_dk:7.1f} {_fmt(q.bc_dk)} {_fmt(q.dff_dk)} "
+              f"{q.actual_dk:6.1f} | {_closest(q.ours_dk, q.bc_dk, q.dff_dk, q.actual_dk):9s} | {q.items_before_tip} {q.latest[:100]}")
     f = OUTPUT / "news_check_log.csv"
     old = pd.read_csv(f) if f.exists() else pd.DataFrame()
     old = old[old["date"] != f"{date}"] if len(old) else old
@@ -305,6 +353,10 @@ def main(dates=None):
             if out:
                 print_regrade(d, *out)
                 log_props_test(d, out[0])
+                try:
+                    top_players(d)
+                except Exception as e:
+                    print(f"  top players: failed - {e}")
                 try:
                     news_check(d, out[0])
                 except Exception as e:     # TEST ONLY: never break the grade
