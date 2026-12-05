@@ -242,14 +242,20 @@ def print_props_test(r):
 
 
 def _fmt(v):
-    return f"{v:5.1f}" if pd.notna(v) and v > 0 else "    -"
+    return f"{v:5.1f}" if pd.notna(v) else "    -"     # blank = that site didn't cover the game
 
 
 def _closest(ours, bc, dff, actual):
-    opts = {"us": ours, "BC": bc, "DFF": dff}
-    opts = {k: abs(v - actual) for k, v in opts.items() if pd.notna(v) and (k == "us" or v > 0)}
+    opts = {k: abs(v - actual) for k, v in {"us": ours, "BC": bc, "DFF": dff}.items() if pd.notna(v)}
     best = min(opts.values())
     return "/".join(k for k, v in opts.items() if abs(v - best) < 0.05)
+
+
+def _unlisted_as_zero(d, col):
+    """A site that covered his team but left him off its list projected him at 0 (Joe 2026-12-05:
+    if they didn't list him and he didn't play, they got it right). Teams a site didn't cover stay blank."""
+    covered = set(d.loc[d[col] > 0, "team"])
+    return d[col].where(d[col] > 0, d["team"].isin(covered).map({True: 0.0, False: float("nan")}))
 
 
 def top_players(date, n_top=12, n_stars=20):
@@ -278,9 +284,10 @@ def top_players(date, n_top=12, n_stars=20):
     top = g.sort_values("a_DK", ascending=False).head(n_top)
     summary(f"night's top {n_top} scorers  ", top)
     print(f"    {'player':22s} {'team':4s} | {'DK ours':>7s} {'BC':>5s} {'DFF':>5s} {'actual':>6s} | closest")
+    top = top.assign(bc0=_unlisted_as_zero(g, "bench_BC_DK").loc[top.index], dff0=top["bench_DFF_DK"].where(top["bench_DFF_DK"] > 0))
     for q in top.itertuples():
         print(f"    {q.name[:22]:22s} {q.team:4s} | {q.fp_DK:7.1f} {_fmt(q.bench_BC_DK)} {_fmt(q.bench_DFF_DK)} {q.a_DK:6.1f} | "
-              f"{_closest(q.fp_DK, q.bench_BC_DK, q.bench_DFF_DK, q.a_DK)}")
+              f"{_closest(q.fp_DK, q.bc0, q.dff0, q.a_DK)}")
 
 
 def news_check(date, r, min_miss=8.0, show=12):
@@ -299,6 +306,12 @@ def news_check(date, r, min_miss=8.0, show=12):
         t = pd.Timestamp(g.tip).tz_convert("America/New_York").tz_localize(None)
         tips[g.home] = tips[g.away] = t
     x = r[r["a_status"].isin(["played", "dnp_cd"])].copy()
+    for c in ("bench_BC_DK", "bench_DFF_DK"):
+        if c not in x:
+            x[c] = float("nan")
+    # BlueCollar lists nearly everyone, so leaving a player off = a 0 projection. DFF lists only part of
+    # each team, so a missing DFF number stays blank.
+    x["bc0"], x["dff0"] = _unlisted_as_zero(x, "bench_BC_DK"), x["bench_DFF_DK"].where(x["bench_DFF_DK"] > 0)
     x["miss"] = x["a_min"] - x["proj_min"]
     x = x[x["miss"].abs() >= min_miss].sort_values("miss", key=abs, ascending=False)
     rows = []
@@ -310,8 +323,7 @@ def news_check(date, r, min_miss=8.0, show=12):
         last = items.sort_values("posted_et").tail(2)
         rows.append({"date": f"{date}", "player": p.name, "team": p.team, "proj_min": round(p.proj_min, 1),
                      "a_min": round(p.a_min, 1), "ours_dk": round(p.fp_DK, 1),
-                     "bc_dk": round(getattr(p, "bench_BC_DK", float("nan")), 1),
-                     "dff_dk": round(getattr(p, "bench_DFF_DK", float("nan")), 1),
+                     "bc_dk": round(p.bc0, 1), "dff_dk": round(p.dff0, 1),
                      "actual_dk": round(p.a_fp_DK, 1), "items_before_tip": len(items),
                      "latest": " || ".join(f"[{t:%I:%M %p}] {h}" for t, h in zip(last["posted_et"], last["headline"]))})
     if not rows:
