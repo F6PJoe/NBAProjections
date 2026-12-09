@@ -290,6 +290,43 @@ def top_players(date, n_top=12, n_stars=20):
               f"{_closest(q.fp_DK, q.bc0, q.dff0, q.a_DK)}")
 
 
+def _stat_frame(date, pg, S):
+    f = OUTPUT / f"{date:%Y-%m-%d}" / "graded.csv"
+    if not f.exists():
+        return pd.DataFrame()
+    g = pd.read_csv(f)
+    g = g[g["a_status"].isin(["played", "dnp_cd"])].drop(columns=["a_min"], errors="ignore")
+    act = pg[pg["game_date"] == pd.Timestamp(date)][["player_id"] + S + ["min"]].drop_duplicates("player_id")
+    act.columns = ["player_id"] + [f"a_{c}" for c in S + ["min"]]
+    return g.merge(act, on="player_id", how="inner").assign(date=f"{date}")
+
+
+def stat_lines(date, pg):
+    """As published: how close each projected stat came to the box score (all players and 24+ min),
+    with the prop lines on the same players where we have them; tonight and season to date."""
+    S = ["pts", "reb", "ast", "stl", "blk", "tov", "fg3m"]
+    g = _stat_frame(date, pg, S)
+    if g.empty:
+        return
+    days = sorted(dt.date.fromisoformat(p.name) for p in OUTPUT.glob("20*-*-*") if p.is_dir()
+                  and dt.date.fromisoformat(p.name) <= date)
+    allg = pd.concat([_stat_frame(d, pg, S) for d in days], ignore_index=True)
+    names = {"pts": "PTS", "reb": "REB", "ast": "AST", "stl": "STL", "blk": "BLK", "tov": "TOV", "fg3m": "3PM", "min": "MIN"}
+    print(f"\n  STAT LINES (as published, average miss per player; 'vs props' = same players with a prop line)")
+    print(f"    {'':4s} {'tonight':>8s} {'24+ min':>8s} {'bias':>6s} | {'vs props (ours/props)':>21s} | "
+          f"{'season':>7s} {'24+':>6s}  ({allg['date'].nunique()} nights)")
+    for st in S + ["min"]:
+        ours = "proj_min" if st == "min" else st
+        e = (g[ours] - g[f"a_{st}"]).abs()
+        ea = (allg[ours] - allg[f"a_{st}"]).abs()
+        vp = ""
+        if f"prop_{st}" in g and g[f"prop_{st}"].notna().any():
+            m = g[f"prop_{st}"].notna()
+            vp = f"{e[m].mean():5.2f} / {(g[f'prop_{st}'] - g[f'a_{st}']).abs()[m].mean():5.2f}"
+        print(f"    {names[st]:4s} {e.mean():8.2f} {e[g['a_min'] >= 24].mean():8.2f} {(g[ours] - g[f'a_{st}']).mean():+6.2f} | "
+              f"{vp:>21s} | {ea.mean():7.2f} {ea[allg['a_min'] >= 24].mean():6.2f}")
+
+
 def news_check(date, r, min_miss=8.0, show=12):
     """Big minutes misses (injuries known) and the news-feed items about each player posted in the
     24 hours before his tip (newsfeed.py; TEST ONLY). Prints, and logs to output/news_check_log.csv."""
@@ -365,6 +402,10 @@ def main(dates=None):
             if out:
                 print_regrade(d, *out)
                 log_props_test(d, out[0])
+                try:
+                    stat_lines(d, pg)
+                except Exception as e:
+                    print(f"  stat lines: failed - {e}")
                 try:
                     top_players(d)
                 except Exception as e:
