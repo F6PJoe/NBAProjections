@@ -50,6 +50,8 @@ def todays_tips(date):
 
 
 def tip_times(g):
+    if g is None or g.empty or "tip" not in g:     # no games (e.g. NBA Cup off days): nothing to schedule
+        return []
     return sorted({t.astimezone(ET) for t in g["tip"].dropna()})
 
 
