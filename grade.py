@@ -366,7 +366,7 @@ def news_check(date, r, min_miss=8.0, show=12):
     if not rows:
         return
     df = pd.DataFrame(rows)
-    print(f"\n  BIG MISSES + news check (injuries known): {len(df)} players missed by {min_miss:.0f}+ min; "
+    print(f"\n  BIG MISSES + news check (as published): {len(df)} players missed by {min_miss:.0f}+ min; "
           f"{int((df.items_before_tip > 0).sum())} had news-feed items in the 24 h before tip")
     print(f"    {'player':22s} {'team':4s} {'min proj/act':>12s} | {'DK ours':>7s} {'BC':>5s} {'DFF':>5s} {'actual':>6s} | {'closest':9s} | news")
     for q in df.head(show).itertuples():
@@ -398,9 +398,11 @@ def main(dates=None):
                     if r.get(f"{src}_{site}_players"):
                         print(f"    vs {label:16s} {site}: same {r[f'{src}_{site}_players']:3d} players | "
                               f"ours {r[f'ours_{site}_MAE_vs_{src}']:.2f}  theirs {r[f'{src}_{site}_MAE']:.2f}")
-            out = regrade(d)
+            out = regrade(d)               # model-only re-run (behind the scenes: props test + logs)
             if out:
-                print_regrade(d, *out)
+                for v in out[1].values():
+                    print(f"  ({v})")
+                print_props_test(out[0])
                 log_props_test(d, out[0])
                 try:
                     stat_lines(d, pg)
@@ -411,7 +413,8 @@ def main(dates=None):
                 except Exception as e:
                     print(f"  top players: failed - {e}")
                 try:
-                    news_check(d, out[0])
+                    pub = pd.read_csv(OUTPUT / f"{d:%Y-%m-%d}" / "graded.csv").rename(columns={"a_DK": "a_fp_DK"})
+                    news_check(d, pub)         # as published: what was on the sheet
                 except Exception as e:     # TEST ONLY: never break the grade
                     print(f"  news check: failed - {e}")
         else:
