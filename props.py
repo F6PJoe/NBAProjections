@@ -181,6 +181,8 @@ def pull(date=None, force=False, tips=None):
     with gzip.open(folder / f"props_raw_{stamp}.json.gz", "wt") as f:
         json.dump(events, f)
     df = tidy(events)
+    if df.empty:                          # nothing left to pull (e.g. every game already tipped)
+        return saved(date)[0]
     df.to_csv(folder / f"props_{stamp}.csv", index=False)
     return df
 
@@ -191,6 +193,9 @@ def saved(date, before=None):
     files = sorted((LIVE / f"{date:%Y-%m-%d}").glob("props_[0-9]*.csv"))
     if before:
         files = [f for f in files if f.stem[-4:] < before] or files[:1]
+    if not files:
+        return pd.DataFrame(), None
+    files = [f for f in files if f.stat().st_size > 10]          # skip empty pulls
     if not files:
         return pd.DataFrame(), None
     df = pd.concat([pd.read_csv(f, dtype={"pulled": str}).assign(pulled=f.stem[-4:]) for f in files])
