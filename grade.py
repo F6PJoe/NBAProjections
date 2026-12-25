@@ -282,7 +282,14 @@ def top_players(date, n_top=12, n_stars=20):
     print("\n  TOP PLAYERS (as published, DK)")
     summary(f"our top {n_stars} projections", g.sort_values("fp_DK", ascending=False).head(n_stars))
     top = g.sort_values("a_DK", ascending=False).head(n_top)
-    summary(f"night's top {n_top} scorers  ", top)
+    # did we have the big scorers ranked near the top? (an average miss here just rewards projecting high)
+    b = g[g["bench_BC_DK"] > 0]
+    if len(b) >= 60:
+        best = set(b.nlargest(n_top, "a_DK").index)
+        hit = lambda col, n: len(best & set(b.nlargest(n, col).index))
+        print(f"    night's top {n_top} scorers we had ranked in our own top 12 / 20 / 30: "
+              + " | ".join(f"{lab} {' / '.join(str(hit(c, n)) for n in (12, 20, 30))}"
+                           for lab, c in (("ours", "fp_DK"), ("BC", "bench_BC_DK"))))
     print(f"    {'player':22s} {'team':4s} | {'DK ours':>7s} {'BC':>5s} {'DFF':>5s} {'actual':>6s} | closest")
     top = top.assign(bc0=_unlisted_as_zero(g, "bench_BC_DK").loc[top.index], dff0=top["bench_DFF_DK"].where(top["bench_DFF_DK"] > 0))
     for q in top.itertuples():
