@@ -72,6 +72,13 @@ PARAMS = {
     # 2026-11-22 (Joe OK): official NBA injury report corrects box-score labels in history; 3 seasons
     # overall +0.001/+0.006/-0.003, 24+ -0.004/-0.009/-0.010 (research/test_official_out.py)
     "official_out": 1,           # "Coach's Decision" DNP while officially Out (injury, rest, suspension) = out, not benched
+    # 2026-12-24 (Joe OK): a regular's DNP the injury report doesn't explain is a benched game again, but it
+    # counts less the more of the players who were ahead of him that night are out tonight (weight
+    # 1 - their usual minutes / 100). Live rosters 44 nights -0.044, 2025 -0.078, 2026 -0.103, 24+ better.
+    "reg_dnp_keep": True,
+    "crowd_scale": 100.0,
+    "crowd_low_min": 0.0,
+    "crowd_floor": 0.0,
     "reg_dnp_played_only": True, # regular-DNP rule averages his last 10 PLAYED games (missed games don't shrink the window)
     "fill_in_scale": 100.0,      # 2026-11-16: games logged while a teammate active tonight (usual 15+ min) was out count less (2025/26 -0.024/-0.023, 2027 even)
     "rot_cut_factor": 0.25,      # 2026-11-14: healthy non-starters ranked past the coach's usual rotation (+1) keep 25% (3 seasons -0.019..-0.083)
