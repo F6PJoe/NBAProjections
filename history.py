@@ -225,6 +225,7 @@ def load_player_games(seasons):
     out = out.drop(columns=["home", "away", "home_pts", "away_pts", "season_type"])
     out = out.sort_values(["game_date", "game_id", "team", "starter"],
                           ascending=[True, True, True, False]).reset_index(drop=True)
+    out["tonight"] = _known_before_tip(out, seasons)
     out = _official_out(out, seasons, sched)
     out["left_hurt"] = _left_hurt(out)
     out = _regular_dnp_is_out(out)
@@ -250,6 +251,17 @@ def official_report(seasons):
                          "team": r["team_id"].astype(int).map(ids).values,
                          "off_status": r["current_status"].values,
                          "off_reason": r["reason"].fillna("").values})
+
+
+def _known_before_tip(out, seasons):
+    """Status as it could be known BEFORE the game: out only if the box score says injured/away or the
+    official report listed him Out. A healthy scratch stays 'dnp_cd'. The backtest builds each night's
+    roster from this, so the history relabeling rules below can't leak who sat (found 2026-12-24)."""
+    rep = official_report(seasons)
+    rep = rep[rep["off_status"] == "Out"]
+    key = set(zip(rep["game_id"], rep["player_id"]))
+    hit = np.fromiter(((g, p) in key for g, p in zip(out["game_id"], out["player_id"])), bool, len(out))
+    return out["status"].where(~(hit & (out["status"] == "dnp_cd")), "out")
 
 
 def _official_out(out, seasons, sched):
@@ -286,6 +298,8 @@ def _official_out(out, seasons, sched):
             base["starter"] = False
             base["comment"] = "Official report: Out - " + add["off_reason"].values
             base["status"] = "out"
+            if "tonight" in base:
+                base["tonight"] = "out"
             for c in ["min"] + list(BOX_COLS.values()):
                 base[c] = 0.0
             if "pos" in base:

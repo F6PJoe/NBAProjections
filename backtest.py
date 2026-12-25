@@ -69,6 +69,8 @@ def run(seasons, params=None, use_starters=True, pg=None, tg=None, hist=None, qu
         t0 = time.time()
         for (gid, team), g in cur.groupby(["game_id", "team"], sort=False):
             day = model.day_num(g["game_date"].iloc[0])
+            if "tonight" in g:               # who was available, as known before tip (no relabeling leak)
+                g = g.assign(status=g["tonight"])
             avail = g[g["status"].isin(["played", "dnp_cd"])]
             if len(avail) < 5:
                 continue
