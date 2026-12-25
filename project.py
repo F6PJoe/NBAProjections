@@ -300,6 +300,15 @@ def main(date, params=PARAMS, quiet=False):
     for site, t in sites.items():
         t.to_csv(latest / f"{site}.csv", index=False)
 
+    try:                                                    # learned minutes: saved to its own file for grading (TEST)
+        import learned
+        lm = learned.shadow(allp, pg, date)
+        lm.to_csv(folder / f"learned_{stamp:%H%M}.csv", index=False)
+        say(f"learned minutes (test only): {len(lm)} players saved, "
+            f"{int(((lm['learned_min'] - lm['proj_min']).abs() >= 3).sum())} differ by 3+ min")
+    except Exception as e:                                  # never let the test break a run
+        say(f"learned minutes (test only): skipped - {e}")
+
     # ---- run summary ----
     say(f"\ninjury report: {inj_time:%I:%M %p ET}" if inj_time else "\ninjury report: NOT FOUND")
     tonight = set(games["home"]) | set(games["away"])

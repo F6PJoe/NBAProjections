@@ -334,6 +334,67 @@ def stat_lines(date, pg):
               f"{vp:>21s} | {ea.mean():7.2f} {ea[allg['a_min'] >= 24].mean():6.2f}")
 
 
+def learned_check(date, show=8):
+    """SILENT TEST: learned minutes (learned.py) against what we published, from the very same run for each
+    player, on the players BlueCollar listed. Tonight and test to date; log in output/learned_test_log.csv."""
+    folder = OUTPUT / f"{date:%Y-%m-%d}"
+    files = sorted(folder.glob("learned_*.csv"))
+    if not files or not (folder / "graded.csv").exists():
+        return
+    g = pd.read_csv(folder / "graded.csv")
+    for c in ("bench_BC_DK", "bench_DFF_DK"):
+        if c not in g:
+            g[c] = float("nan")
+    lm = pd.concat([pd.read_csv(f).assign(_run=int(f.stem[-4:])) for f in files], ignore_index=True)
+    g["_run"] = g["_run"].astype(int)
+    m = g.merge(lm[["player_id", "_run", "learned_min", "learned_DK", "learned_FD"]], on=["player_id", "_run"], how="left")
+    missing = int(m["learned_DK"].isna().sum())
+    m = m.dropna(subset=["learned_DK"]).assign(night=f"{date:%Y-%m-%d}")
+    if m.empty:
+        return
+    keep = ["night", "player_id", "name", "team", "starter_tonight", "proj_min", "learned_min", "a_min", "fp_DK", "learned_DK",
+            "bench_BC_DK", "bench_DFF_DK", "a_DK", "fp_FD", "learned_FD", "a_FD"]
+    f = OUTPUT / "learned_test_log.csv"
+    log = pd.read_csv(f) if f.exists() else pd.DataFrame()
+    log = log[log["night"] != m["night"].iloc[0]] if len(log) else log
+    log = pd.concat([log, m[keep]]).sort_values(["night", "player_id"])
+    log.to_csv(f, index=False)
+
+    def line(label, d):
+        if d.empty:
+            return
+        e = lambda c: (d[c] - d["a_DK"]).abs().mean()
+        print(f"    {label:22s} {len(d):5d} | {e('fp_DK'):6.2f} {e('learned_DK'):8.2f} {e('bench_BC_DK'):6.2f}")
+
+    print("\n  LEARNED MINUTES, SILENT TEST (not in the projections; average DK miss, players BC listed)")
+    if missing:
+        print(f"    ({missing} players had no learned number from their last run: left out)")
+    for title, d in ((f"{date}", m), ("test to date", log[log["night"] <= f"{date:%Y-%m-%d}"])):
+        d = d[d["bench_BC_DK"] > 0]
+        if d.empty:
+            continue
+        st = d["starter_tonight"].astype(str).isin(["True", "1", "1.0"])
+        n = d["night"].nunique()
+        print(f"    {title + (f' ({n} nights)' if title == 'test to date' else ''):22s} {'':5s} | {'ours':>6s} {'learned':>8s} {'BC':>6s}")
+        line("all", d)
+        line("bench", d[~st])
+        line("starters", d[st])
+        line("played 24+ min", d[d["a_min"] >= 24])
+        line("our top 20", d[d.groupby("night")["fp_DK"].rank(ascending=False, method="first") <= 20])
+        by = d.assign(o=(d["fp_DK"] - d["a_DK"]).abs(), l=(d["learned_DK"] - d["a_DK"]).abs(),
+                      b=(d["bench_BC_DK"] - d["a_DK"]).abs()).groupby("night")[["o", "l", "b"]].mean()
+        if title == "test to date":
+            print(f"    nights learned beat ours {int((by.l < by.o).sum())}/{n} | learned beat BC {int((by.l < by.b).sum())}/{n} "
+                  f"| ours beat BC {int((by.o < by.b).sum())}/{n}")
+    x = m.assign(ch=m["learned_min"] - m["proj_min"])
+    x = x[x["ch"].abs() >= 3].sort_values("ch", key=abs, ascending=False)
+    if len(x):
+        better = ((x["learned_min"] - x["a_min"]).abs() < (x["proj_min"] - x["a_min"]).abs()).sum()
+        print(f"    minutes moved 3+: {len(x)} players, closer on {better}")
+        for q in x.head(show).itertuples():
+            print(f"      {q.name[:22]:22s} {q.team:4s} ours {q.proj_min:4.1f} -> learned {q.learned_min:4.1f} | played {q.a_min:4.1f}")
+
+
 def news_check(date, r, min_miss=8.0, show=12):
     """Big minutes misses (injuries known) and the news-feed items about each player posted in the
     24 hours before his tip (newsfeed.py; TEST ONLY). Prints, and logs to output/news_check_log.csv."""
@@ -419,6 +480,10 @@ def main(dates=None):
                     top_players(d)
                 except Exception as e:
                     print(f"  top players: failed - {e}")
+                try:
+                    learned_check(d)
+                except Exception as e:     # TEST ONLY: never break the grade
+                    print(f"  learned minutes test: failed - {e}")
                 try:
                     pub = pd.read_csv(OUTPUT / f"{d:%Y-%m-%d}" / "graded.csv").rename(columns={"a_DK": "a_fp_DK"})
                     news_check(d, pub)         # as published: what was on the sheet
