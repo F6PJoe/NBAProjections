@@ -348,7 +348,11 @@ def _regular_dnp_is_out(out):
                 lambda s: s.dropna().rolling(3, min_periods=2).mean().reindex(s.index).ffill())
             covered &= recent < thr * 0.6
         flip &= ~covered
-    out.loc[flip, "status"] = "out"
+    out["reg_cd"] = flip                 # a regular's "Coach's Decision" the injury report doesn't explain
+    keep = os.environ.get("REG_DNP_KEEP")
+    keep = PARAMS.get("reg_dnp_keep", False) if keep is None else keep == "1"
+    if not keep:                         # keep = stay a benched game; the model weighs it (reg_dnp_w, crowd_scale)
+        out.loc[flip, "status"] = "out"
     return out
 
 

@@ -45,6 +45,7 @@ class History:
                 "starter": d["starter"].values.astype(bool),
                 "margin": d["margin"].values.astype(float),
                 "left_hurt": d["left_hurt"].values.astype(bool),
+                "reg_cd": d["reg_cd"].values.astype(bool) if "reg_cd" in d else np.zeros(len(d), bool),
                 "x": d[STATS].values.astype(float),
                 "game_id": d["game_id"].values,
                 "name": d["name"].values[-1],
@@ -136,6 +137,7 @@ def minutes_baseline(h, team, season, P, game_w=None):
     w = w * np.where(h["team"][idx] == team, 1.0, P["min_other_team_w"])
     w = w * np.where(np.abs(h["margin"][idx]) >= P["blowout_margin"], P["blowout_w"], 1.0)
     w = w * np.where(h["status"][idx] == "dnp_cd", P.get("dnp_cd_w", 1.0), 1.0)
+    w = w * np.where(h["reg_cd"][idx], P.get("reg_dnp_w", 1.0), 1.0)     # a regular's unexplained DNP
     if game_w:
         w = w * np.array([game_w.get(g, 1.0) for g in h["game_id"][idx]])
     m = h["min"][idx]
@@ -408,6 +410,8 @@ def crowd_dnp_weights(hist, team, day, season, roster, out_ids, game_w, P):
         if h is None:
             continue
         cur = (h["season"] == season) & (h["team"] == team) & ((h["status"] == "dnp_cd") | ((h["status"] == "played") & (h["min"] < low)))
+        if P.get("crowd_reg_only", False):
+            cur &= h["reg_cd"]
         for g in h["game_id"][cur][-P["min_window"]:]:
             crowd = sum(u for j, u in usual.items() if hist.min_by_game.get((g, j), 0.0) > 0)
             if crowd > 0:
