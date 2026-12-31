@@ -395,6 +395,41 @@ def learned_check(date, show=8):
             print(f"      {q.name[:22]:22s} {q.team:4s} ours {q.proj_min:4.1f} -> learned {q.learned_min:4.1f} | played {q.a_min:4.1f}")
 
 
+def news_flags_check(date):
+    """SILENT TEST: news notes (news_flags.py) against what we published, from each player's own last run.
+    Tonight's players and the test to date; log in output/newsflags_test_log.csv."""
+    folder = OUTPUT / f"{date:%Y-%m-%d}"
+    files = sorted(folder.glob("newsflags_*.csv"))
+    if not files or not (folder / "graded.csv").exists():
+        return
+    g = pd.read_csv(folder / "graded.csv")
+    if "bench_BC_DK" not in g:
+        g["bench_BC_DK"] = float("nan")
+    nf = [pd.read_csv(f).assign(_run=int(f.stem[-4:])) for f in files]
+    nf = pd.concat([x for x in nf if len(x)] or nf[:1], ignore_index=True)
+    g["_run"] = g["_run"].astype(int)
+    m = g.merge(nf[["player_id", "_run", "flag", "posted_et", "note", "news_min", "news_DK", "news_FD"]], on=["player_id", "_run"])
+    m = m.assign(night=f"{date:%Y-%m-%d}", players_that_night=len(g))
+    keep = ["night", "player_id", "name", "team", "flag", "proj_min", "news_min", "a_min", "fp_DK", "news_DK", "bench_BC_DK",
+            "a_DK", "fp_FD", "news_FD", "a_FD", "posted_et", "note", "players_that_night"]
+    f = OUTPUT / "newsflags_test_log.csv"
+    log = pd.read_csv(f) if f.exists() else pd.DataFrame(columns=keep)
+    old = log[log["night"] != f"{date:%Y-%m-%d}"]
+    log = pd.concat([x for x in (old, m[keep]) if len(x)]) if len(old) or len(m) else old
+    log.sort_values(["night", "player_id"]).to_csv(f, index=False)
+    print("\n  NEWS NOTES, SILENT TEST (not in the projections; minutes restrictions -8%, 'not expected to play' = 0)")
+    if m.empty:
+        print("    no players flagged tonight")
+    for q in m.itertuples():
+        print(f"    {q.name[:22]:22s} {q.team:4s} {q.flag:11s} | min ours {q.proj_min:4.1f} news {q.news_min:4.1f} played {q.a_min:4.1f} | "
+              f"DK ours {q.fp_DK:4.1f} news {q.news_DK:4.1f} BC {_fmt(q.bench_BC_DK)} actual {q.a_DK:4.1f}")
+    t = log[log["night"] <= f"{date:%Y-%m-%d}"]
+    for kind, d in t.groupby("flag"):
+        eo, en = (d["fp_DK"] - d["a_DK"]).abs(), (d["news_DK"] - d["a_DK"]).abs()
+        print(f"    test to date, {kind}: {len(d)} players | average DK miss ours {eo.mean():.2f} news {en.mean():.2f} | "
+              f"news closer on {int((en < eo).sum())} | minutes projected {d['proj_min'].mean():.1f} played {d['a_min'].mean():.1f}")
+
+
 def news_check(date, r, min_miss=8.0, show=12):
     """Big minutes misses (injuries known) and the news-feed items about each player posted in the
     24 hours before his tip (newsfeed.py; TEST ONLY). Prints, and logs to output/news_check_log.csv."""
@@ -484,6 +519,10 @@ def main(dates=None):
                     learned_check(d)
                 except Exception as e:     # TEST ONLY: never break the grade
                     print(f"  learned minutes test: failed - {e}")
+                try:
+                    news_flags_check(d)
+                except Exception as e:     # TEST ONLY: never break the grade
+                    print(f"  news notes test: failed - {e}")
                 try:
                     pub = pd.read_csv(OUTPUT / f"{d:%Y-%m-%d}" / "graded.csv").rename(columns={"a_DK": "a_fp_DK"})
                     news_check(d, pub)         # as published: what was on the sheet

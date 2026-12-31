@@ -309,6 +309,14 @@ def main(date, params=PARAMS, quiet=False):
     except Exception as e:                                  # never let the test break a run
         say(f"learned minutes (test only): skipped - {e}")
 
+    try:                                                    # news notes: saved to its own file for grading (TEST)
+        import news_flags
+        nf = news_flags.shadow(allp, pd.Timestamp(stamp).tz_localize(None))
+        nf.to_csv(folder / f"newsflags_{stamp:%H%M}.csv", index=False)
+        say(f"news notes (test only): {len(nf)} players flagged")
+    except Exception as e:                                  # never let the test break a run
+        say(f"news notes (test only): skipped - {e}")
+
     # ---- run summary ----
     say(f"\ninjury report: {inj_time:%I:%M %p ET}" if inj_time else "\ninjury report: NOT FOUND")
     tonight = set(games["home"]) | set(games["away"])
